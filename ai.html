@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Classic Minesweeper</title>
+    <style>
+        :root {
+            --bg-gray: #bdbdbd;
+            --border-light: #ffffff;
+            --border-dark: #7b7b7b;
+            --cell-size: 30px;
+        }
+
+        body {
+            background-color: #008080;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        /* The main instruction banner */
+        .instruction-banner {
+            background-color: #000;
+            color: #0f0; /* Retro terminal green */
+            padding: 5px;
+            text-align: center;
+            font-size: 14px;
+            margin-bottom: 10px;
+            border: 2px inset var(--border-dark);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .game-container {
+            background-color: var(--bg-gray);
+            padding: 10px;
+            border: 3px solid;
+            border-color: var(--border-light) var(--border-dark) var(--border-dark) var(--border-light);
+            position: relative;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px;
+            margin-bottom: 10px;
+            border: 2px solid;
+            border-color: var(--border-dark) var(--border-light) var(--border-light) var(--border-dark);
+            font-weight: bold;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(10, var(--cell-size));
+            grid-template-rows: repeat(10, var(--cell-size));
+            border: 3px solid;
+            border-color: var(--border-dark) var(--border-light) var(--border-light) var(--border-dark);
+        }
+
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            background-color: var(--bg-gray);
+            border: 3px solid;
+            border-color: var(--border-light) var(--border-dark) var(--border-dark) var(--border-light);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            cursor: pointer;
+            box-sizing: border-box;
+        }
+
+        .cell.revealed {
+            border: 1px solid var(--border-dark);
+            background-color: var(--bg-gray);
+            cursor: default;
+        }
+
+        .cell.mine.revealed { background-color: red; }
+
+        #status-modal {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: var(--bg-gray);
+            border: 3px solid;
+            border-color: var(--border-light) var(--border-dark) var(--border-dark) var(--border-light);
+            padding: 20px;
+            text-align: center;
+            z-index: 10;
+            box-shadow: 5px 5px 15px rgba(0,0,0,0.5);
+            min-width: 180px;
+        }
+
+        .number-1 { color: blue; }
+        .number-2 { color: green; }
+        .number-3 { color: red; }
+
+        button {
+            padding: 5px 15px;
+            background-color: var(--bg-gray);
+            border: 2px solid;
+            border-color: var(--border-light) var(--border-dark) var(--border-dark) var(--border-light);
+            cursor: pointer;
+            font-family: inherit;
+            margin-top: 10px;
+        }
+
+        nav a { color: white; text-decoration: none; margin-top: 20px; display: block; }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <div class="instruction-banner">
+            *** AVOID ALL THE MINES! ***
+        </div>
+
+        <div id="status-modal">
+            <h2 id="modal-text">YOU WIN!</h2>
+            <button onclick="resetGame()">Play Again</button>
+        </div>
+
+        <div class="header">
+            <div>Mines: 15</div>
+            <div id="status-face" style="font-size: 20px; cursor:pointer;" onclick="resetGame()">🙂</div>
+            <div>Flags: <span id="flag-count">0</span></div>
+        </div>
+        
+        <div id="grid"></div>
+    </div>
+
+    <nav>
+        <a href="index.html">← Back to Resume</a>
+    </nav>
+
+    <script>
+        // ... (The JavaScript remains the same as the previous version)
+        const gridElement = document.getElementById('grid');
+        const flagDisplay = document.getElementById('flag-count');
+        const face = document.getElementById('status-face');
+        const modal = document.getElementById('status-modal');
+        const modalText = document.getElementById('modal-text');
+        
+        const width = 10;
+        const mineCount = 15;
+        let flags = 0;
+        let squares = [];
+        let isGameOver = false;
+
+        function createBoard() {
+            const minesArray = Array(mineCount).fill('mine');
+            const emptyArray = Array(width * width - mineCount).fill('valid');
+            const gameArray = emptyArray.concat(minesArray);
+            const shuffledArray = gameArray.sort(() => Math.random() - 0.5);
+
+            for (let i = 0; i < width * width; i++) {
+                const square = document.createElement('div');
+                square.setAttribute('id', i);
+                square.classList.add('cell');
+                square.classList.add(shuffledArray[i]);
+                gridElement.appendChild(square);
+                squares.push(square);
+
+                square.addEventListener('click', () => click(square));
+                square.oncontextmenu = (e) => {
+                    e.preventDefault();
+                    addFlag(square);
+                }
+            }
+
+            for (let i = 0; i < squares.length; i++) {
+                let total = 0;
+                const isLeftEdge = (i % width === 0);
+                const isRightEdge = (i % width === width - 1);
+                if (squares[i].classList.contains('valid')) {
+                    if (i > 0 && !isLeftEdge && squares[i-1].classList.contains('mine')) total++;
+                    if (i > 9 && !isRightEdge && squares[i+1-width].classList.contains('mine')) total++;
+                    if (i >= 10 && squares[i-width].classList.contains('mine')) total++;
+                    if (i > 10 && !isLeftEdge && squares[i-1-width].classList.contains('mine')) total++;
+                    if (i < 99 && !isRightEdge && squares[i+1].classList.contains('mine')) total++;
+                    if (i < 90 && !isLeftEdge && squares[i-1+width].classList.contains('mine')) total++;
+                    if (i < 88 && !isRightEdge && squares[i+1+width].classList.contains('mine')) total++;
+                    if (i < 90 && squares[i+width].classList.contains('mine')) total++;
+                    squares[i].setAttribute('data', total);
+                }
+            }
+        }
+
+        createBoard();
+
+        function addFlag(square) {
+            if (isGameOver || square.classList.contains('revealed')) return;
+            if (!square.classList.contains('flag')) {
+                if (flags < mineCount) {
+                    square.classList.add('flag');
+                    square.innerHTML = '🚩';
+                    flags++;
+                    flagDisplay.innerHTML = flags;
+                    checkForWin();
+                }
+            } else {
+                square.classList.remove('flag');
+                square.innerHTML = '';
+                flags--;
+                flagDisplay.innerHTML = flags;
+            }
+        }
+
+        function click(square) {
+            if (isGameOver || square.classList.contains('revealed') || square.classList.contains('flag')) return;
+            square.classList.add('revealed');
+            if (square.classList.contains('mine')) {
+                showEndScreen(false);
+            } else {
+                let total = square.getAttribute('data');
+                if (total != 0) {
+                    square.innerHTML = total;
+                    square.classList.add(`number-${total}`);
+                    return;
+                }
+                checkSquare(square.id);
+            }
+        }
+
+        function checkSquare(currentId) {
+            const isLeftEdge = (currentId % width === 0);
+            const isRightEdge = (currentId % width === width - 1);
+            setTimeout(() => {
+                if (currentId > 0 && !isLeftEdge) click(squares[parseInt(currentId)-1]);
+                if (currentId > 9 && !isRightEdge) click(squares[parseInt(currentId)+1-width]);
+                if (currentId >= 10) click(squares[parseInt(currentId)-width]);
+                if (currentId > 10 && !isLeftEdge) click(squares[parseInt(currentId)-1-width]);
+                if (currentId < 99 && !isRightEdge) click(squares[parseInt(currentId)+1]);
+                if (currentId < 90 && !isLeftEdge) click(squares[parseInt(currentId)-1+width]);
+                if (currentId < 88 && !isRightEdge) click(squares[parseInt(currentId)+1+width]);
+                if (currentId < 90) click(squares[parseInt(currentId)+width]);
+            }, 10);
+        }
+
+        function showEndScreen(win) {
+            isGameOver = true;
+            if (win) {
+                modalText.innerHTML = "YOU WIN!";
+                face.innerHTML = "😎";
+            } else {
+                modalText.innerHTML = "YOU LOSE!";
+                face.innerHTML = "😵";
+                squares.forEach(s => {
+                    if (s.classList.contains('mine')) {
+                        s.innerHTML = '💣';
+                        s.classList.add('revealed');
+                    }
+                });
+            }
+            modal.style.display = "block";
+        }
+
+        function checkForWin() {
+            let matches = 0;
+            for (let i = 0; i < squares.length; i++) {
+                if (squares[i].classList.contains('flag') && squares[i].classList.contains('mine')) {
+                    matches++;
+                }
+            }
+            if (matches === mineCount) showEndScreen(true);
+        }
+
+        function resetGame() {
+            location.reload();
+        }
+    </script>
+</body>
+</html>
